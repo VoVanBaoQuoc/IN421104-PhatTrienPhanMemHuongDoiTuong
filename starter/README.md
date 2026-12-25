@@ -1,43 +1,47 @@
 # Ch03 — Clean Architecture + REST API: EduHub Skeleton
 
-Starter của Bài tập Ch03. Hoàn thành các đoạn `// TODO` (đánh số 1 đến 8), thêm 1 test mới, rồi nộp bằng Pull Request.
-Yêu cầu đầy đủ và thang điểm: xem `de-bai.html` và `rubric.html` trong thư mục cha.
+Bài tập Ch03 (HĐ1.3) đã hoàn thành đầy đủ **TODO 1–8**, **test thứ 5**, và **phần bonus `MembersController` (+10 điểm)**.
 
 ## Cấu trúc
 
-```
-EduHub.Domain/          Entity + interface repository (không phụ thuộc lớp nào)
-EduHub.Application/     Handler của từng use case (phụ thuộc Domain)
-EduHub.Infrastructure/  Repository lưu trong bộ nhớ (phụ thuộc Application)
-EduHub.API/             Controller, Swagger, Program.cs (phụ thuộc Application + Infrastructure)
-EduHub.Tests/           Unit test lớp Application, mock repository bằng Moq
+```text
+EduHub.Domain/          Entity (Club, Member) + interface repository (không phụ thuộc lớp nào)
+EduHub.Application/     Handler của từng use case cho Clubs và Members (phụ thuộc Domain)
+EduHub.Infrastructure/  InMemoryClubRepository, InMemoryMemberRepository (static + lock)
+EduHub.API/             ClubsController, MembersController, Swagger UI, DI trong Program.cs
+EduHub.Tests/           Unit test lớp Application với xUnit và Moq (13 test)
 ```
 
-## Danh sách TODO
+## Tóm tắt phần đã hoàn thành
 
-| TODO | Tệp | Việc cần làm |
+| TODO | Tệp | Nội dung |
 |---|---|---|
-| 1a–1e | `EduHub.Infrastructure/Repositories/InMemoryClubRepository.cs` | 5 phương thức của kho CLB |
-| 2 | `EduHub.Application/Clubs/GetClubsQuery.cs` | Handler lấy danh sách |
-| 3 | `EduHub.Application/Clubs/GetClubByIdQuery.cs` | Handler lấy theo Id |
-| 4a–4d | `EduHub.Application/Clubs/CreateClubCommand.cs` | Kiểm tra tên, tạo và lưu CLB |
-| 5 | `EduHub.Application/Clubs/DeleteClubCommand.cs` | Handler xoá |
-| 6a–6c | `EduHub.API/Program.cs` | Đăng ký DI |
-| 7 | `EduHub.API/Program.cs` | Cấu hình Swagger |
-| 8a–8i | `EduHub.API/Controllers/ClubsController.cs` | 4 endpoint và status code |
+| 1a–1e | `EduHub.Infrastructure/Repositories/InMemoryClubRepository.cs` | Đủ 5 phương thức CRUD với `static` + `lock` |
+| — | `EduHub.Infrastructure/Repositories/InMemoryMemberRepository.cs` | Bổ sung `lock` an toàn đa luồng |
+| 2–5 | `EduHub.Application/Clubs/*.cs` | 4 handler (`GetClubs`, `GetClubById`, `CreateClub`, `DeleteClub`) kèm kiểm tra tên rỗng và tối đa 50 ký tự |
+| Bonus | `EduHub.Application/Members/*.cs` | 4 handler cho `Member` (kiểm tra đầu vào, chuẩn hoá email, chặn trùng email) |
+| 6–7 | `EduHub.API/Program.cs` | Đăng ký DI `AddScoped` cho 2 repository + 8 handler, cấu hình `SwaggerDoc("v1", Title = "EduHub API")` |
+| 8a–8i | `EduHub.API/Controllers/ClubsController.cs` | 4 endpoint REST `/api/clubs` đúng status code (`200`, `201`, `204`, `400`, `404`) |
+| Bonus | `EduHub.API/Controllers/MembersController.cs` | 4 endpoint REST `/api/members` (`200`, `201`, `204`, `400`, `404`, `409`) |
+| Test | `EduHub.Tests/` | Giữ nguyên 4 test gốc, bổ sung test cho `GetClubById`, `DeleteClub` và các handler của `Member` (13/13 pass) |
 
-## Chạy
+## Danh sách Endpoint
+
+| Method | Route | Mã trạng thái |
+|---|---|---|
+| `GET` | `/api/clubs` | `200 OK` |
+| `GET` | `/api/clubs/{id}` | `200 OK` / `404 Not Found` |
+| `POST` | `/api/clubs` | `201 Created` (+ `Location`) / `400 Bad Request` |
+| `DELETE` | `/api/clubs/{id}` | `204 No Content` / `404 Not Found` |
+| `GET` | `/api/members` | `200 OK` |
+| `GET` | `/api/members/{id}` | `200 OK` / `404 Not Found` |
+| `POST` | `/api/members` | `201 Created` / `400 Bad Request` / `409 Conflict` |
+| `DELETE` | `/api/members/{id}` | `204 No Content` / `404 Not Found` |
+
+## Chạy và kiểm thử
 
 ```bash
-dotnet build EduHub.sln      # starter build được ngay (0 lỗi)
-dotnet test                  # ban đầu 4 test đỏ; làm xong TODO thì xanh
-dotnet run --project EduHub.API   # http://localhost:5000/swagger
+dotnet build EduHub.sln            # 0 lỗi, 0 cảnh báo
+dotnet test EduHub.sln             # 13 passed, 0 failed
+dotnet run --project EduHub.API    # Swagger: http://localhost:5000/swagger
 ```
-
-Sau khi thêm test thứ 5 (lấy CLB theo Id, mock bằng Moq), `dotnet test` phải báo 5 passed.
-Không sửa 4 test có sẵn.
-
-## Quy ước nộp bài
-
-- Làm trên nhánh riêng (ví dụ `feature/ch03-skeleton`), commit theo Conventional Commits: `feat(club): ...`, `test(club): ...`.
-- Tạo Pull Request về `main`, mô tả đủ what, why, how to test.
