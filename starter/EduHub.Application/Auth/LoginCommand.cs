@@ -10,7 +10,7 @@ public record LoginCommand(string Email, string Password);
 /// <summary>Kết quả đăng nhập — JSON: { accessToken, refreshToken, expiresIn, tokenType }.</summary>
 public record LoginResult(string AccessToken, string RefreshToken, int ExpiresIn, string TokenType = "Bearer");
 
-/// <summary>Tạo refresh token ngẫu nhiên và băm nó trước khi lưu (đã viết sẵn).</summary>
+/// <summary>Tạo refresh token ngẫu nhiên và băm nó trước khi lưu.</summary>
 public static class RefreshTokens
 {
     public static string NewToken() =>
@@ -30,15 +30,16 @@ public class LoginCommandHandler(
 {
     public async Task<LoginResult> HandleAsync(LoginCommand command, CancellationToken ct = default)
     {
-        var email = command.Email.Trim().ToLowerInvariant();
-        var account = await accounts.FindByEmailAsync(email, ct);
+        var account = await accounts.FindByEmailAsync(command.Email.Trim().ToLowerInvariant(), ct);
+
+        // Email không tồn tại hay sai mật khẩu đều trả CÙNG một lỗi,
+        // để kẻ tấn công không dò ra được email nào có trong hệ thống.
         if (account is null || !hasher.Verify(command.Password, account.PasswordHash))
             throw new UnauthorizedAccessException("Email hoặc mật khẩu không đúng.");
 
         return await IssueAsync(account, tokens, refreshTokens, clock, ct);
     }
 
-    /// <summary>Phát cặp token: tạo refresh token, lưu BẢN BĂM, trả cả access token (đã viết sẵn).</summary>
     internal static async Task<LoginResult> IssueAsync(
         Account account, ITokenService tokens, IRefreshTokenStore store, TimeProvider clock, CancellationToken ct)
     {

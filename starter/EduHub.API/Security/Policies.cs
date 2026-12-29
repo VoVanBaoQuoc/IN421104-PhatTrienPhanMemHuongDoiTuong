@@ -11,7 +11,10 @@ public static class Policies
 
     public static void Configure(AuthorizationOptions options)
     {
+        // Policy 1: chỉ Admin
         options.AddPolicy(AdminOnly, p => p.RequireRole(Roles.Admin));
+
+        // Policy 2: Admin, HOẶC người có claim permission = qr.issue (vd: ban tổ chức)
         options.AddPolicy(CanIssueQr, p => p.RequireAssertion(ctx =>
             ctx.User.IsInRole(Roles.Admin) ||
             ctx.User.HasClaim(AppClaims.Permission, AppClaims.QrIssue)));

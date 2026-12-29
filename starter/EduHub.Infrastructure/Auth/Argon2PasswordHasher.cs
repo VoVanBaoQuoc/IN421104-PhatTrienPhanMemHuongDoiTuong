@@ -5,7 +5,7 @@ using Konscious.Security.Cryptography;
 
 namespace EduHub.Infrastructure.Auth;
 
-/// <summary>Băm mật khẩu bằng Argon2id (khuyến nghị của OWASP).</summary>
+/// <summary>Argon2id password hasher — OWASP recommendation 2023+.</summary>
 public class Argon2PasswordHasher : IPasswordHasher
 {
     private const int SaltSize = 16;          // 16 byte salt ngẫu nhiên mỗi lần Hash
@@ -24,15 +24,14 @@ public class Argon2PasswordHasher : IPasswordHasher
 
     public bool Verify(string password, string hash)
     {
-        if (string.IsNullOrEmpty(hash)) return false;
         var parts = hash.Split(':');
         if (parts.Length != 2) return false;
-
         try
         {
             var salt = Convert.FromBase64String(parts[0]);
             var expected = Convert.FromBase64String(parts[1]);
             var actual = Compute(password, salt);
+            // So sánh thời gian hằng số — chống timing attack
             return CryptographicOperations.FixedTimeEquals(actual, expected);
         }
         catch (FormatException)

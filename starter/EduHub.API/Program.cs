@@ -4,6 +4,10 @@ using EduHub.API.Security;
 using EduHub.Application.Abstractions;
 using EduHub.Application.Auth;
 using EduHub.Application.CheckIns;
+using EduHub.Application.Clubs;
+using EduHub.Application.Events;
+using EduHub.Application.Registrations;
+using EduHub.Domain.Interfaces;
 using EduHub.Infrastructure.Auth;
 using EduHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -42,8 +46,13 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 
+// Có connection string -> PostgreSQL; không có -> EF Core in-memory (dev/test, không cần PostgreSQL)
+var conn = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<EduHubDbContext>(o =>
-    o.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+{
+    if (string.IsNullOrWhiteSpace(conn)) o.UseInMemoryDatabase("eduhub");
+    else o.UseNpgsql(conn);
+});
 
 // --- ASP.NET Core Identity: người dùng, vai trò, claim (lưu bằng EF Core) ---
 builder.Services.AddIdentityCore<AppUser>(o =>
@@ -58,6 +67,7 @@ builder.Services.AddIdentityCore<AppUser>(o =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+// Thay hasher mặc định (PBKDF2) của Identity bằng Argon2id
 builder.Services.AddScoped<IPasswordHasher<AppUser>, IdentityArgon2Hasher>();
 builder.Services.AddSingleton<ITokenService, JwtTokenService>();
 builder.Services.AddSingleton<IQrTokenService, QrTokenService>();
@@ -67,11 +77,19 @@ builder.Services.AddScoped<ICheckInRepository, CheckInRepository>();
 builder.Services.AddScoped<LoginCommandHandler>();
 builder.Services.AddScoped<RefreshCommandHandler>();
 builder.Services.AddScoped<CheckInService>();
+builder.Services.AddScoped<IClubRepository, ClubRepository>();
+builder.Services.AddScoped<IEventRepository, EventRepository>();
+builder.Services.AddScoped<IRegistrationRepository, RegistrationRepository>();
+builder.Services.AddScoped<GetClubsQueryHandler>();
+builder.Services.AddScoped<GetClubByIdQueryHandler>();
+builder.Services.AddScoped<CreateClubCommandHandler>();
+builder.Services.AddScoped<CreateEventCommandHandler>();
+builder.Services.AddScoped<RegisterForEventCommandHandler>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opts =>
     {
-        opts.MapInboundClaims = false;
+        opts.MapInboundClaims = false;   // giữ nguyên tên claim ngắn: sub, email, role
         opts.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -81,16 +99,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
-            ClockSkew = TimeSpan.Zero,
+            ClockSkew = TimeSpan.Zero,       // hết hạn là 401 ngay
             NameClaimType = "sub",
-            RoleClaimType = "role"
+            RoleClaimType = "role"           // để [Authorize(Roles = ...)] đọc đúng claim "role"
         };
     });
 builder.Services.AddAuthorization(Policies.Configure);
 
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+// --- CORS: chỉ cho phép web front-end đã biết gọi API từ trình duyệt ---
 builder.Services.AddCors(o => o.AddPolicy("EduHubWeb", p => p
-    .WithOrigins(allowedOrigins)
+    .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
     .WithMethods("GET", "POST", "DELETE")
     .WithHeaders("Authorization", "Content-Type")));
 
@@ -119,8 +137,8 @@ using (var scope = app.Services.CreateScope())
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseHsts();
-    app.UseHttpsRedirection();
+    app.UseHsts();               // bảo trình duyệt luôn dùng HTTPS với site này
+    app.UseHttpsRedirection();   // http:// tự chuyển sang https://
 }
 
 app.UseSwagger();
@@ -129,5 +147,9 @@ app.UseCors("EduHubWeb");
 app.UseAuthentication();   // phải đứng TRƯỚC UseAuthorization
 app.UseRateLimiter();      // đặt sau Authentication để giới hạn theo từng người dùng
 app.UseAuthorization();
+app.MapGet("/healthz", () => Results.Ok(new { status = "Healthy" }));   // cho healthcheck của Docker
 app.MapControllers();
 app.Run();
+
+// Cho WebApplicationFactory<Program> dùng trong integration test
+public partial class Program;

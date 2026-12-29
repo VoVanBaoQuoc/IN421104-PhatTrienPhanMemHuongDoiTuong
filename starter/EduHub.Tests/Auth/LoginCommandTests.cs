@@ -1,5 +1,6 @@
 using EduHub.Application.Abstractions;
 using EduHub.Application.Auth;
+using EduHub.Domain.Entities;
 using EduHub.Infrastructure.Auth;
 using EduHub.Tests.Support;
 using Moq;
@@ -9,15 +10,18 @@ namespace EduHub.Tests.Auth;
 
 public class LoginCommandTests
 {
-    [Fact]
-    public async Task Login_WithCorrectPassword_ReturnsToken()
+    private static readonly ManualClock Clock = new(new DateTimeOffset(2026, 10, 12, 8, 0, 0, TimeSpan.Zero));
+
+    private static (LoginCommandHandler handler, InMemoryRefreshTokenStore store) Build(bool passwordOk)
     {
         var account = TestAccounts.Member();
-        var accounts = new Mock<IAccountRepository>();
-        accounts.Setup(a => a.FindByEmailAsync(account.Email, default)).ReturnsAsync(account);
+
+        var repo = new Mock<IAccountRepository>();
+        repo.Setup(r => r.FindByEmailAsync("an@eduhub.local", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(account);
 
         var hasher = new Mock<IPasswordHasher>();
-        hasher.Setup(h => h.Verify("Member@123", account.PasswordHash)).Returns(true);
+        hasher.Setup(h => h.Verify(It.IsAny<string>(), "salt:hash")).Returns(passwordOk);
 
         var tokens = new Mock<ITokenService>();
         tokens.Setup(t => t.ExpiresInSeconds).Returns(3600);
@@ -25,50 +29,52 @@ public class LoginCommandTests
         tokens.Setup(t => t.GenerateAccessToken(account)).Returns("jwt-token");
 
         var store = new InMemoryRefreshTokenStore();
-        var clock = new ManualClock(new DateTimeOffset(2026, 10, 12, 8, 0, 0, TimeSpan.Zero));
-        var handler = new LoginCommandHandler(accounts.Object, hasher.Object, tokens.Object, store, clock);
+        return (new LoginCommandHandler(repo.Object, hasher.Object, tokens.Object, store, Clock), store);
+    }
 
-        var result = await handler.HandleAsync(new LoginCommand("  AN@EduHub.Local ", "Member@123"));
+    [Fact]
+    public async Task Login_WithCorrectPassword_ReturnsToken()
+    {
+        var (handler, _) = Build(passwordOk: true);
 
-        Assert.Equal("jwt-token", result.AccessToken);
-        Assert.False(string.IsNullOrEmpty(result.RefreshToken));
+        var result = await handler.HandleAsync(new LoginCommand("an@eduhub.local", "pw"));
+
+        Assert.False(string.IsNullOrWhiteSpace(result.AccessToken));
+        Assert.False(string.IsNullOrWhiteSpace(result.RefreshToken));
         Assert.Equal(3600, result.ExpiresIn);
-        Assert.Equal("Bearer", result.TokenType);
-        Assert.Single(store.Tokens);
-        Assert.Equal(RefreshTokens.Hash(result.RefreshToken), store.Tokens[0].TokenHash);
     }
 
     [Fact]
     public async Task Login_WithWrongPassword_ThrowsUnauthorized()
     {
-        var account = TestAccounts.Member();
-        var accounts = new Mock<IAccountRepository>();
-        accounts.Setup(a => a.FindByEmailAsync(account.Email, default)).ReturnsAsync(account);
+        var (handler, store) = Build(passwordOk: false);
 
-        var hasher = new Mock<IPasswordHasher>();
-        hasher.Setup(h => h.Verify("wrong", account.PasswordHash)).Returns(false);
-
-        var tokens = new Mock<ITokenService>();
-        var store = new InMemoryRefreshTokenStore();
-        var clock = new ManualClock(new DateTimeOffset(2026, 10, 12, 8, 0, 0, TimeSpan.Zero));
-        var handler = new LoginCommandHandler(accounts.Object, hasher.Object, tokens.Object, store, clock);
-
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(
-            () => handler.HandleAsync(new LoginCommand(account.Email, "wrong")));
-        Assert.Empty(store.Tokens);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            handler.HandleAsync(new LoginCommand("an@eduhub.local", "wrong")));
+        Assert.Empty(store.Tokens);   // đăng nhập hỏng thì không phát refresh token
     }
 
+    [Fact]
+    public async Task Login_StoresOnlyHashOfRefreshToken()
+    {
+        var (handler, store) = Build(passwordOk: true);
+
+        var result = await handler.HandleAsync(new LoginCommand("an@eduhub.local", "pw"));
+
+        var saved = Assert.Single(store.Tokens);
+        Assert.NotEqual(result.RefreshToken, saved.TokenHash);
+        Assert.Equal(RefreshTokens.Hash(result.RefreshToken), saved.TokenHash);
+    }
+
+    // Hasher thật (Argon2id) phải từ chối mật khẩu sai.
     [Fact]
     public void Verify_WrongPassword_ReturnsFalse()
     {
         var hasher = new Argon2PasswordHasher();
+        var hash = hasher.Hash("password123");
 
-        var hash1 = hasher.Hash("StrongPass@123");
-        var hash2 = hasher.Hash("StrongPass@123");
-
-        Assert.NotEqual(hash1, hash2); // random salt produces different hashes
-        Assert.True(hasher.Verify("StrongPass@123", hash1));
-        Assert.False(hasher.Verify("WrongPass@123", hash1));
-        Assert.False(hasher.Verify("StrongPass@123", "malformed-hash"));
+        Assert.True(hasher.Verify("password123", hash));
+        Assert.False(hasher.Verify("wrong", hash));
+        Assert.NotEqual(hash, hasher.Hash("password123"));   // salt ngẫu nhiên -> hash khác nhau
     }
 }

@@ -30,8 +30,7 @@ public class AuthController(
     {
         try
         {
-            var result = await login.HandleAsync(new LoginCommand(request.Email, request.Password), ct);
-            return Ok(result);
+            return Ok(await login.HandleAsync(new LoginCommand(request.Email, request.Password), ct));
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -46,8 +45,7 @@ public class AuthController(
     {
         try
         {
-            var result = await refresh.HandleAsync(new RefreshCommand(request.RefreshToken), ct);
-            return Ok(result);
+            return Ok(await refresh.HandleAsync(new RefreshCommand(request.RefreshToken), ct));
         }
         catch (UnauthorizedAccessException ex)
         {
