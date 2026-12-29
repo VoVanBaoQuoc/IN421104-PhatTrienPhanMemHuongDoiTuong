@@ -14,3 +14,4 @@ Repository lưu trữ mã nguồn và bài tập thực hành **EduHub** (hệ t
 | `ch02/0024419350` | Chương 2 — SOLID, Design Patterns & Unit Test |
 | `ch03/0024419350_clean_arch_api` | Chương 3 — Clean Architecture 4 lớp & REST API cơ bản |
 | `ch04/0024419350_ef_core_api` | Chương 4 — EF Core, PostgreSQL, Dapper, ProblemDetails & Serilog |
+| `ch05/0024419350_security_jwt_qr` | Chương 5 — Argon2id, JWT, Identity/Policy, OWASP & QR Check-in |
