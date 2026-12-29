@@ -1,43 +1,58 @@
-# Bài tập Ch05 — Authentication và Security: JWT + QR Check-in
+# Ch06 — Testing, Docker và CI/CD (EduHub Production-Ready)
 
-Đề bài đầy đủ: `../de-bai.html`. Rubric: `../rubric.html`. Đánh giá HĐ1.3 (Bài tập chương), CLO2, CLO4, CLO5, CLO7.
+![CI](https://github.com/VoVanBaoQuoc/IN421104-PhatTrienPhanMemHuongDoiTuong/actions/workflows/ci.yml/badge.svg)
 
-Đã hoàn thành đầy đủ **TODO 1.1 – 6.9** (6/6 nhiệm vụ) và bổ sung kiểm thử đơn vị cho `JwtTokenService`, `CheckInService`, `LogoutAsync` và payload QR không hợp lệ.
+Bài làm Chương 6 — **Testing, Docker và CI/CD: EduHub Production-Ready (HĐ1.3)**.
 
-## Cách chạy và kiểm thử
+- **Sinh viên:** Võ Văn Bảo Quốc — MSSV `0024419350`
+- **Lớp:** `DHCNTT24E-IT`
+- **Học phần:** IN4211 — Phát triển phần mềm hướng đối tượng
+- **Kết quả kiểm thử:** `44/44` test đạt (`0` lỗi, `0` bỏ qua) — độ phủ dòng `78.30%` (`433/553`), độ phủ nhánh `53.33%`
+
+## Danh sách nhiệm vụ đã hoàn thành
+
+### Nhiệm vụ 1 — Unit test (`EduHub.Tests`, coverage từ 50%)
+
+- [x] `Clubs/CreateClubCommandTests.cs` (`CreateClub_WithValidName_SavesAndReturnsClub`, `CreateClub_WhenNameEmpty_ThrowsValidationException` với `[Theory]`)
+- [x] `Events/CreateEventCommandTests.cs` (`CreateEvent_WithValidData_ReturnsEvent`, `CreateEvent_WithNegativeCapacity_ThrowsException`, `CreateEvent_WhenClubNotFound_ThrowsKeyNotFound`)
+- [x] `Events/CheckInTests.cs` (`Verify_FirstTime_SetsIsVerifiedTrue`, `Verify_SecondTime_ThrowsInvalidOperation`, `CreateEvent_WhenNameEmpty_ThrowsArgumentException`)
+- [x] `Registrations/RegisterForEventTests.cs` (`Register_WhenEventNotFull_CreatesRegistration`, `Register_WhenEventFull_ThrowsException`, `Register_Duplicate_ThrowsException`, `Register_WhenEventNotFound_ThrowsKeyNotFound`)
+
+### Nhiệm vụ 2 — Integration test
+
+- [x] `Integration/ClubsApiTests.cs`: `GET /api/clubs` (200 có token, 401 thiếu token), `POST /api/clubs` (201 Admin hợp lệ, 403 Member, 400 tên rỗng), `GET /api/clubs/{id}` không tồn tại (404), `GET /healthz` (200 công khai)
+
+### Nhiệm vụ 3 — Dockerfile
+
+- [x] `EduHub.API/Dockerfile`: multi-stage (`sdk:10.0-alpine` để restore/publish, `aspnet:10.0-alpine` để runtime)
+
+### Nhiệm vụ 4 — Docker Compose
+
+- [x] `docker-compose.yml`: đọc biến môi trường từ `.env` (`${DB_PASSWORD}`, `env_file: .env`), thêm `healthcheck` cho `api` (`/healthz`) và `postgres` (`pg_isready`), cấu hình `depends_on` với `condition: service_healthy`
+
+### Nhiệm vụ 5 — GitHub Actions
+
+- [x] `.github/workflows/ci.yml`: thêm job `push-image` (`needs: build-test`, chỉ chạy khi push lên `main`, `permissions: contents: read, packages: write`, chuẩn hóa lowercase `REPO_OWNER` cho tag `ghcr.io`)
+- [x] Thêm huy hiệu CI vào đầu README
+
+## Lệnh thường dùng
 
 ```bash
-docker compose up -d postgres            # PostgreSQL 16, DB "eduhub", mật khẩu mặc định "secret"
-dotnet build EduHub.sln                  # 0 lỗi, 0 cảnh báo
-dotnet test EduHub.sln                   # 22 test passed, 0 failed
-dotnet user-secrets set "JwtSettings:Secret" "chuoi-ngau-nhien-it-nhat-32-ky-tu-abcdef" --project EduHub.API
-dotnet run --project EduHub.API          # mở /swagger
+# Test + coverage
+dotnet test EduHub.sln --collect:"XPlat Code Coverage" --results-directory ./coverage
+
+# Báo cáo HTML (cần cài reportgenerator)
+dotnet tool install -g dotnet-reportgenerator-globaltool
+reportgenerator -reports:"./coverage/**/coverage.cobertura.xml" -targetdir:"./coverage/html" -reporttypes:Html
+
+# Docker
+docker build -f EduHub.API/Dockerfile -t eduhub-api .
+# .env.example có DB_PASSWORD và JwtSettings__Secret (khoá JWT >= 32 ký tự)
+cp .env.example .env
+docker compose up -d --build
+curl http://localhost:8080/healthz
 ```
 
-Có thể thay user-secrets bằng biến môi trường `JwtSettings__Secret` (xem `.env.example`). **Không commit secret thật.**
+## Nộp bài
 
-## Tóm tắt các nhiệm vụ đã hoàn thành
-
-| Nhiệm vụ | TODO | Nội dung chính |
-|---|---|---|
-| 1. Argon2id | 1.1 – 1.8 | `Argon2PasswordHasher` (64 MB, 4 vòng lặp, 2 luồng, salt 16 byte, `FixedTimeEquals`), đăng ký `IPasswordHasher` và `IPasswordHasher<AppUser>` (`IdentityArgon2Hasher`) sau `AddIdentityCore` |
-| 2. JWT access + refresh | 2.1 – 2.14 | `JwtTokenService` (secret ≥ 32 byte, HMAC-SHA256, `sub`/`email`/`role`/`permission`/`jti`), `LoginCommandHandler`, `RefreshCommandHandler` (rotation + phát hiện dùng lại token cũ → thu hồi cả phiên), `AuthController`, `JwtBearer` (`MapInboundClaims = false`, `ClockSkew = Zero`) |
-| 3. Identity, role, claim, Policy | 3.1 – 3.11 | `AccountRepository.CreateMemberAsync`, policy `AdminOnly` và `CanIssueQr`, `[Authorize]` trên `ClubsController` và `EventsController`, `AddIdentityCore` + `AddAuthorization` |
-| 4. QR check-in | 4.1 – 4.11 | `QrTokenService` (`base64url(json).base64url(HMAC-SHA256)`, kiểm tra chữ ký trước hạn 15 phút), `CheckInService` (5 bước kiểm tra: tồn tại sự kiện → QR → đăng ký → trùng → lưu) |
-| 5. CORS, HTTPS, secret | 5.1 – 5.3 | CORS `EduHubWeb` giới hạn origin theo cấu hình (đặt trước `UseAuthentication`), `UseHsts` + `UseHttpsRedirection` ngoài Development |
-| 6. Kiểm thử | 6.1 – 6.9 + bổ sung | Hoàn thành đủ 9 test TODO cùng các test bổ sung cho `JwtTokenService`, `CheckInService`, `LogoutAsync`, và payload QR sai định dạng (22 test) |
-
-## Danh sách Endpoint
-
-| Method | URL | Quyền |
-|---|---|---|
-| `POST` | `/api/auth/register` | Công khai (Identity kiểm tra mật khẩu mạnh & trùng email) |
-| `POST` | `/api/auth/login` | Công khai → `{ accessToken, refreshToken, expiresIn, tokenType }` |
-| `POST` | `/api/auth/refresh` | Công khai (cần refresh token) → cặp token mới, thu hồi token cũ |
-| `POST` | `/api/auth/logout` | Thu hồi refresh token (`204`) |
-| `GET` | `/api/auth/me` | Đăng nhập (`401` nếu thiếu/sai token) |
-| `GET` | `/api/clubs`, `/api/events` | Đăng nhập (`401`) |
-| `POST`/`DELETE` | `/api/clubs`, `DELETE /api/events/{id}` | Policy `AdminOnly` (`403` với `Member`) |
-| `POST` | `/api/events/{id}/register` | Đăng nhập |
-| `POST` | `/api/events/{id}/generate-qr` | Policy `CanIssueQr` (`Admin` hoặc claim `permission = qr.issue`) |
-| `POST` | `/api/events/{id}/checkin` | Đăng nhập (`200`, `400` QR sai/hết hạn/sai sự kiện, `403` chưa đăng ký, `409` trùng) |
+Làm trên nhánh riêng, commit theo Conventional Commits, mở Pull Request về `main` với mô tả what, why, how to test.
