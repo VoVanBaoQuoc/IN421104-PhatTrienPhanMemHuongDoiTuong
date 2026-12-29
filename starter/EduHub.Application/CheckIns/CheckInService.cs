@@ -36,19 +36,19 @@ public class CheckInService(IQrTokenService qr, ICheckInRepository repo, TimePro
         if (!await repo.EventExistsAsync(eventId, ct))
             return new(CheckInOutcome.EventNotFound);
 
-        var check = qr.Validate(qrPayload, out var qrEventId);
-        if (check == QrValidation.Expired)
-            return new(CheckInOutcome.ExpiredQr);
-        if (check != QrValidation.Valid || qrEventId != eventId)
-            return new(CheckInOutcome.InvalidQr);
+        // 1. Chữ ký đúng, chưa hết hạn, và QR thuộc đúng sự kiện này
+        var check = qr.Validate(qrPayload, out var payloadEventId);
+        if (check == QrValidation.Expired) return new(CheckInOutcome.ExpiredQr);
+        if (check != QrValidation.Valid || payloadEventId != eventId) return new(CheckInOutcome.InvalidQr);
 
+        // 2. Member phải đã đăng ký (và chưa huỷ) sự kiện
         var reg = await repo.FindRegistrationAsync(memberId, eventId, ct);
-        if (reg is null || reg.Status == "Cancelled")
-            return new(CheckInOutcome.NotRegistered);
+        if (reg is null || reg.Status == "Cancelled") return new(CheckInOutcome.NotRegistered);
 
-        if (await repo.CheckInExistsAsync(reg.Id, ct))
-            return new(CheckInOutcome.AlreadyCheckedIn);
+        // 3. Chống check-in trùng
+        if (await repo.CheckInExistsAsync(reg.Id, ct)) return new(CheckInOutcome.AlreadyCheckedIn);
 
+        // 4. Tạo bản ghi CheckIn
         var checkIn = CheckIn.CreateForRegistration(reg.Id);
         checkIn.Verify(clock.GetUtcNow().UtcDateTime);
         await repo.AddAsync(checkIn, ct);

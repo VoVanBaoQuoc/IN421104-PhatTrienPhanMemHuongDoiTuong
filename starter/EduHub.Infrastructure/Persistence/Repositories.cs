@@ -1,6 +1,7 @@
 using EduHub.Application.Abstractions;
 using EduHub.Application.Auth;
 using EduHub.Application.CheckIns;
+using EduHub.Domain.Interfaces;
 using EduHub.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -19,17 +20,16 @@ public class AccountRepository(UserManager<AppUser> users) : IAccountRepository
     public async Task<RegisterResult> CreateMemberAsync(
         string email, string displayName, string password, CancellationToken ct = default)
     {
-        var normalizedEmail = email.Trim().ToLowerInvariant();
         var user = new AppUser
         {
-            UserName = normalizedEmail,
-            Email = normalizedEmail,
+            UserName = email.Trim().ToLowerInvariant(),
+            Email = email.Trim().ToLowerInvariant(),
             DisplayName = displayName.Trim()
         };
-
-        var result = await users.CreateAsync(user, password);
-        if (!result.Succeeded)
-            return new RegisterResult(null, result.Errors.Select(e => e.Description).ToList());
+        // Identity kiểm tra độ mạnh mật khẩu + trùng email, rồi gọi hasher Argon2id để băm
+        var created = await users.CreateAsync(user, password);
+        if (!created.Succeeded)
+            return new RegisterResult(null, created.Errors.Select(e => e.Description).ToList());
 
         await users.AddToRoleAsync(user, Roles.Member);
         return new RegisterResult(await ToAccountAsync(user), []);
@@ -75,6 +75,69 @@ public class CheckInRepository(EduHubDbContext db) : ICheckInRepository
     public async Task AddAsync(CheckIn checkIn, CancellationToken ct = default)
     {
         db.CheckIns.Add(checkIn);
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+public class ClubRepository(EduHubDbContext db) : IClubRepository
+{
+    public async Task<IEnumerable<Club>> GetAllAsync(CancellationToken ct = default)
+        => await db.Clubs.AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct);
+
+    public Task<Club?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => db.Clubs.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
+
+    public async Task AddAsync(Club club, CancellationToken ct = default)
+    {
+        db.Clubs.Add(club);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        var club = await db.Clubs.FindAsync([id], ct);
+        if (club is null) return false;
+        db.Clubs.Remove(club);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+}
+
+public class EventRepository(EduHubDbContext db) : IEventRepository
+{
+    public async Task<IEnumerable<Event>> GetAllAsync(CancellationToken ct = default)
+        => await db.Events.AsNoTracking().OrderBy(e => e.StartTime).ToListAsync(ct);
+
+    public Task<Event?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => db.Events.AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, ct);
+
+    public async Task AddAsync(Event ev, CancellationToken ct = default)
+    {
+        db.Events.Add(ev);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        var ev = await db.Events.FindAsync([id], ct);
+        if (ev is null) return false;
+        db.Events.Remove(ev);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+}
+
+public class RegistrationRepository(EduHubDbContext db) : IRegistrationRepository
+{
+    public Task<int> CountByEventAsync(Guid eventId, CancellationToken ct = default)
+        => db.Registrations.CountAsync(r => r.EventId == eventId && r.Status != "Cancelled", ct);
+
+    public Task<bool> ExistsAsync(Guid eventId, Guid memberId, CancellationToken ct = default)
+        => db.Registrations.AnyAsync(r => r.EventId == eventId && r.MemberId == memberId, ct);
+
+    public async Task AddAsync(Registration registration, CancellationToken ct = default)
+    {
+        db.Registrations.Add(registration);
         await db.SaveChangesAsync(ct);
     }
 }

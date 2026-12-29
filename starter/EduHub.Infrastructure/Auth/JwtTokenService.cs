@@ -17,7 +17,7 @@ public class JwtTokenService(IConfiguration config, TimeProvider clock) : IToken
     {
         var secret = config["JwtSettings:Secret"];
         if (string.IsNullOrEmpty(secret) || Encoding.UTF8.GetByteCount(secret) < 32)
-            throw new InvalidOperationException("JwtSettings:Secret must be at least 32 bytes.");
+            throw new InvalidOperationException("JwtSettings:Secret phải >= 32 bytes (256-bit).");
 
         var claims = new List<Claim>
         {
@@ -28,11 +28,11 @@ public class JwtTokenService(IConfiguration config, TimeProvider clock) : IToken
         claims.AddRange(account.Roles.Select(r => new Claim("role", r)));
         claims.AddRange(account.Claims.Select(c => new Claim(c.Type, c.Value)));
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var now = clock.GetUtcNow().UtcDateTime;
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var token = new JwtSecurityToken(
-            issuer: config["JwtSettings:Issuer"] ?? "EduHub",
-            audience: config["JwtSettings:Audience"] ?? "EduHub",
+            issuer: config["JwtSettings:Issuer"],
+            audience: config["JwtSettings:Audience"],
             claims: claims,
             notBefore: now,
             expires: now.AddSeconds(ExpiresInSeconds),
