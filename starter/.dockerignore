@@ -1,8 +1,0 @@
-**/bin/
-**/obj/
-**/.idea/
-**/.vs/
-**/TestResults/
-coverage/
-.git/
-.env
