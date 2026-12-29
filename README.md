@@ -1,41 +1,19 @@
-# EduHub Chương 6: Testing, Docker và CI/CD (Production-Ready)
+# EduHub — IN4211: Phát triển phần mềm hướng đối tượng
 
-![CI](https://github.com/VoVanBaoQuoc/IN421104-PhatTrienPhanMemHuongDoiTuong/actions/workflows/ci.yml/badge.svg)
+Repository lưu trữ mã nguồn và bài tập thực hành **EduHub** (hệ thống quản lý câu lạc bộ và sự kiện sinh viên trên `.NET 10`) của học phần **IN4211**.
 
-- **Học phần**: IN4211 — Phát triển phần mềm hướng đối tượng
-- **Giảng viên**: ThS. Nguyễn Tuấn Kiệt
 - **Sinh viên**: Võ Văn Bảo Quốc — **MSSV**: `0024419350`
 - **Lớp**: `DHCNTT24E-IT`
+- **Email**: `0024419350@student.dthu.edu.vn`
+- **Giảng viên**: ThS. Nguyễn Tuấn Kiệt
 
----
+## Các nhánh bài tập
 
-## 1. Tóm tắt kết quả thực hiện (Nhiệm vụ 1 – 5)
-
-| Nhiệm vụ | Trạng thái | Chi tiết thực hiện |
-|---|---|---|
-| **1. Unit test** (25đ) | Hoàn thành | `CreateClubCommandTests`, `CreateEventCommandTests`, `CheckInTests`, `RegisterForEventTests` (xUnit + Moq + FluentAssertions, test hành vi và kiểm tra `Verify`) |
-| **2. Integration test** (15đ) | Hoàn thành | `ClubsApiTests` với `WebApplicationFactory<Program>`: `GET /api/clubs` (200/401), `POST /api/clubs` (201/403/400), `GET /api/clubs/{id}` (404), `GET /healthz` (200) |
-| **3. Dockerfile** (15đ) | Hoàn thành | `starter/EduHub.API/Dockerfile` multi-stage (`sdk:10.0-alpine` để restore/publish, `aspnet:10.0-alpine` để runtime) |
-| **4. Docker Compose** (15đ) | Hoàn thành | `starter/docker-compose.yml` đọc biến môi trường từ `.env` (`${DB_PASSWORD}`, `env_file: .env`), thêm `healthcheck` cho `api` (`/healthz`) và `postgres` (`pg_isready`), `depends_on` với `condition: service_healthy` |
-| **5. GitHub Actions** (20đ) | Hoàn thành | `.github/workflows/ci.yml` và `starter/.github/workflows/ci.yml`: `build-test` (restore, build, test + coverage artifact) → `push-image` lên `ghcr.io` (chỉ khi push vào `main`, lowercase `REPO_OWNER`) |
-
-- **Kết quả kiểm thử:** `44/44` test đạt (`0` lỗi, `0` bỏ qua)
-- **Độ phủ mã nguồn (coverage):** line coverage **`78.30%`** (`433/553`), branch coverage **`53.33%`** (vượt yêu cầu ≥ 50%)
-
----
-
-## 2. Hướng dẫn chạy và kiểm thử
-
-```bash
-# Biên dịch và chạy test kèm đo coverage
-dotnet build starter/EduHub.sln -c Release
-dotnet test starter/EduHub.sln --no-build -c Release --collect:"XPlat Code Coverage" --results-directory ./coverage
-
-# Chạy toàn bộ hệ thống bằng Docker Compose
-cp starter/.env.example starter/.env
-docker compose -f starter/docker-compose.yml up -d --build
-curl http://localhost:8080/healthz
-# Swagger: http://localhost:8080/swagger
-```
-
-Không commit file `.env` hoặc secret thật.
+| Nhánh | Nội dung |
+|---|---|
+| `ch01/0024419350` | Chương 1 — Mô hình hoá Domain OOP cơ bản |
+| `ch02/0024419350` | Chương 2 — SOLID, Design Patterns & Unit Test |
+| `ch03/0024419350_clean_arch_api` | Chương 3 — Clean Architecture 4 lớp & REST API cơ bản |
+| `ch04/0024419350_ef_core_api` | Chương 4 — EF Core, PostgreSQL, Dapper, ProblemDetails & Serilog |
+| `ch05/0024419350_security_jwt_qr` | Chương 5 — Argon2id, JWT, Identity/Policy, OWASP & QR Check-in |
+| `ch06/0024419350_testing_devops` | Chương 6 — Testing, Docker, Docker Compose & GitHub Actions CI/CD |
